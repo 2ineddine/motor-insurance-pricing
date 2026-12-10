@@ -1,0 +1,104 @@
+# Every parameter of the pipeline, in the order the steps use them.
+# Paths are relative to the project root.
+
+seed: 42
+
+# ---------------------------------------------------------------------------
+# Folders
+# ---------------------------------------------------------------------------
+paths:
+  raw: data/raw              # the two OpenML tables, untouched
+  processed: data/processed  # cleaned policies and claims, with the split
+  models: artifacts/models
+  reports: artifacts/reports # tables and numbers of every step
+  figures: report/generated  # figures and numbers of the results report
+  latex: report
+
+# ---------------------------------------------------------------------------
+# Steps 1-2: data
+# ---------------------------------------------------------------------------
+data:
+  # freMTPL2 from the R package CASdatasets (Dutang & Charpentier), on OpenML under CC0
+  frequency_url: https://data.openml.org/datasets/0004/41214/dataset_41214.pq  # 678,013 policies
+  severity_url: https://data.openml.org/datasets/0004/41215/dataset_41215.pq   # 26,639 claims
+  max_exposure: 1.0          # a few policies show up to 2.01 years: capped at one year
+  max_claims: 4              # more claims on one policy is taken as a data error (8 policies dropped)
+  test_size: 0.20            # untouched until the final comparison
+  valid_size: 0.10           # early stopping, GBM tuning, choice of the Tweedie power
+
+# Model inputs, the same for every model. Area is left out: it is a banding of log(Density).
+features:
+  numeric: [DrivAge, VehAge, VehPower, BonusMalus, LogDensity]
+  categorical: [VehBrand, VehGas, Region]
+
+# Rating bands of the GLMs: lower bounds, the last band open-ended. Chosen on the one-way
+# frequencies so that every band holds at least ~0.2% of the exposure.
+glm_bands:
+  DrivAge: [18, 21, 26, 31, 41, 51, 61, 71]
+  VehAge: [0, 1, 3, 5, 8, 11, 16]
+  VehPower: [4, 5, 6, 7, 8, 9, 10, 11, 12]
+  BonusMalus: [50, 51, 55, 60, 70, 80, 90, 100, 101, 125]
+
+# ---------------------------------------------------------------------------
+# Step 3: models
+# ---------------------------------------------------------------------------
+# Claims above the threshold are capped. What lies above it (~23% of the claim cost, in
+# 88 claims) is too rare to price by risk factor: it is spread over every policy as a
+# proportional loading, estimated on the training policies.
+large_claims:
+  threshold: 50000           # euros, the 99.7th percentile of claim amounts
+
+glm:
+  selection_alpha: 0.05      # backward elimination: drop a factor whose test p-value is above
+  # GLM+: the frequency GLM with the interaction the GBM finds strongest (step 5).
+  # One relativity per cell of driver age x bonus-malus group, on top of the main effects;
+  # cells at bonus-malus 50 or at the reference age carry none (they would be collinear).
+  interaction:
+    age_bounds: [18, 26, 31, 41, 51, 61]
+    reference_age: 41-50
+    bonus_malus_groups: [50, 51, 100]   # 50 (best), 51-99, 100+ (malus)
+
+tweedie:
+  powers: [1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9]  # profile likelihood over these
+
+gbm:
+  base:                      # shared by the frequency, severity and Tweedie models
+    learning_rate: 0.03
+    feature_fraction: 0.9
+    bagging_fraction: 0.8
+    bagging_freq: 1
+    lambda_l2: 1.0
+    cat_smooth: 20           # shrinks the mean of rare categories (regions, brands)
+    min_data_per_group: 200
+    max_bin: 255
+    verbose: -1
+  num_boost_round: 5000
+  early_stopping_rounds: 200
+  grid:                      # chosen on validation deviance
+    num_leaves: [7, 15, 31]
+    min_data_in_leaf: [200, 1000, 3000]
+  # A policy with a worse bonus-malus never pays less, all else equal
+  monotone_increasing: [BonusMalus]
+
+# ---------------------------------------------------------------------------
+# Step 4: evaluation
+# ---------------------------------------------------------------------------
+evaluation:
+  n_bootstrap: 1000          # resamples of the test groups for the confidence intervals
+  n_bins: 10                 # deciles of the lift and double-lift charts
+
+# ---------------------------------------------------------------------------
+# Step 5: explanation
+# ---------------------------------------------------------------------------
+explain:
+  sample: 20000              # test policies for SHAP values and partial dependence
+  interaction_sample: 400    # H statistics: quadratic in the sample size
+
+# ---------------------------------------------------------------------------
+# Step 6: tariff impact
+# ---------------------------------------------------------------------------
+# The legacy tariff the new one would replace: a base rate per area and vehicle power
+# group, times the bonus-malus coefficient (BonusMalus / 100), as French tariffs apply it.
+tariff:
+  legacy_power_groups: [4, 6, 8, 10]   # lower bounds: 4-5, 6-7, 8-9, 10+
+  max_change: 0.20           # transition rule: no policy moves more than +-20% in one year

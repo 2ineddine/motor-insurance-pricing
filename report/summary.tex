@@ -1,0 +1,31 @@
+A pricing team's workflow on \Policies{} French motor third-party liability policies
+(freMTPL2): predict how often each driver claims and what a claim costs, combine them into a
+pure premium, challenge the actuarial GLMs with gradient boosting, explain the challenger,
+and measure what a new tariff would do to customers.
+
+\begin{itemize}\itemsep1pt
+\item \textbf{Data first.} The two public tables disagree: \PoliciesWithoutAmounts{} policies
+report claims with no amount, almost all in a block of policies that each have a claim.
+Counting claims from the amounts table makes the data consistent. Claims are capped at
+\Threshold{}~EUR, as the tail is Pareto with index \HillAlpha{}; the excess is pooled as a
+\Loading{} loading.
+\item \textbf{Frequency.} A Poisson GLM with exposure offset explains \FreqDevGainGLM{} of the
+deviance; LightGBM with a Poisson loss \FreqDevGainGBM{}, and ranks risks better by
+\FreqGiniDiff{} Gini points [\FreqGiniDiffLow{}, \FreqGiniDiffHigh{}].
+\item \textbf{Severity.} Neither a Gamma GLM nor a GBM beats a flat average on test claims:
+claim cost has almost no rating signal here.
+\item \textbf{Pure premium.} Frequency $\times$ severity beats a single Tweedie model. The GBM's
+lead shrinks to an insignificant \GiniDiffGbmFs{} points. A GLM with the one interaction the
+GBM points at (driver age $\times$ bonus-malus) gains the same, significantly, and stays a table
+of relativities: Gini \GiniGlmIntFs{} for both.
+\item \textbf{Price drivers.} Bonus-malus dominates (\(\times\)4.7 from 50 to 100), then
+driver age, density, vehicle age and fuel; the GBM's partial dependence and SHAP values
+agree with the GLM's relativities factor by factor.
+\item \textbf{Impact.} Against a simple legacy tariff, at equal total premium, the median
+customer pays \RatioPFifty{}; the youngest drivers pay \ChangeYoung{} (their loss ratio falls
+from \LrLegacyYoung{} to \LrNewYoung{}) and the best bonus-malus \ChangeBmBest{}. A $\pm$\MaxChange{}
+cap in year one touches \TransitionCapped{} of the portfolio and costs \TransitionRevenue{}
+of premium.
+\end{itemize}
+\textbf{Recommendation:} file the GLM with the interaction, keep the GBM as a challenger
+that finds what the GLM misses, and phase the increases in.

@@ -1,0 +1,155 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage[section]{placeins}  % floats stay in their section
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\input{generated/numbers.tex}
+\makeatletter\newcommand{\inputtable}[1]{\@@input #1 }\makeatother % \input inside tabular
+\graphicspath{{generated/}}
+
+\title{\textbf{Motor third-party liability pricing on French data}\\[2pt]
+\large GLMs against gradient boosting, from claim frequency to the customer's premium}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-2.5em}
+
+%=====================================================================
+\section*{Summary}
+%=====================================================================
+\input{summary.tex}
+
+%=====================================================================
+\section{Data}
+%=====================================================================
+\textbf{Source.} freMTPL2freq and freMTPL2sev, from the R package CASdatasets
+(Dutang \& Charpentier), as published on OpenML: \RawPolicies{} motor third-party liability
+policies observed for up to a year, with the driver's age, the bonus-malus coefficient, the
+vehicle's power, age, brand and fuel, the population density of the town, its region, and
+the claims of the year with their amounts.
+
+\textbf{The two tables disagree, and the fix matters.} The frequency table reports
+\RawClaimsReported{} claims, the severity table holds amounts for \RawClaimsWithAmount{}.
+\PoliciesWithoutAmounts{} policies have claims without any amount, and almost all of them sit
+in one block: the first \ClaimsOnlyBlock{} policies of the file (IDpol below 24{,}952) every
+one of which has a claim, at 1.4 to 3.3 claims per year against 0.07 in the rest of the
+portfolio. That block is an extract of claims, not a sample of policies. Counting each
+policy's claims from the severity table makes counts and amounts agree, and brings the block
+back to the portfolio's frequency. Policies with more than four claims (8) are dropped as
+errors and exposures above one year are capped, as in Noll, Salzmann and W\"uthrich (2018).
+What is left: \Policies{} policies, \Exposure{} years of exposure, \Claims{} claims, a claim
+frequency of \Frequency{} per year.
+
+\textbf{One policyholder, several rows.} Rows identical on every risk factor are, in most
+cases, the same policyholder over several periods (W\"uthrich \& Merz, 2023): \SharedGroupPolicies{}
+policies share their factors with another row. The split draws such groups whole, so that no
+policyholder is both learnt and tested: \TrainPolicies{} training policies (\TrainClaims{}
+claims), \ValidPolicies{} for validation (\ValidClaims{}) and \TestPolicies{} for the test
+(\TestClaims{}), kept out of every choice. The bootstrap intervals resample the same groups.
+
+\textbf{Area is density.} The area code A--F is a banding of the town's log density (their
+ranges do not overlap; correlation \AreaDensityCorr{}). The models use log density alone.
+
+\textbf{Claim sizes.} Half the claims cost less than \ClaimMedian{}~EUR, the mean is
+\ClaimMean{}~EUR, the largest \ClaimMax{}~M EUR, \LargestClaimShare{} of all the money paid.
+\FixedAmountShare{} of the claims are one of four fixed amounts (1{,}128, 1{,}128.12, 1{,}172
+and 1{,}204~EUR), the flat rates of the French inter-insurer agreements on material damage.
+Above a few thousand euros the tail is Pareto (Figure~\ref{fig:tail}): the Hill estimate of
+its index is \HillAlpha{}, close to the point where the mean stops existing.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{tail.pdf}
+\caption{Claim amounts. Left: share of claims above each amount, on log scales; a straight
+line is a Pareto tail. Right: mean excess over a threshold, rising with the threshold.}
+\label{fig:tail}
+\end{figure}
+
+%=====================================================================
+\section{Method}
+%=====================================================================
+\textbf{Large claims.} A model fitted on such a tail is driven by a handful of claims. Each
+claim is capped at \Threshold{}~EUR (the \ThresholdQuantile{} quantile); the
+\ClaimsAboveThreshold{} claims above it carry \ExcessShare{} of the cost. Too few to price
+by risk factor, the excess is pooled: every premium is the capped expected cost times
+$1 + \lambda$, with $\lambda = \sum(X - u)^+ / \sum \min(X, u) = \Loading{}$ on the training
+claims.
+
+\textbf{GLMs.} All have a log link, so effects multiply: each band of a factor has a
+\emph{relativity} $e^{\beta}$ against a reference band, the one with the most exposure.
+Driver age, vehicle age, vehicle power and bonus-malus are cut into bands; brand, fuel and
+region are categories; log density enters linearly.
+\begin{itemize}\itemsep0pt
+\item Frequency: $N_i \sim \text{Poisson}(e_i \, e^{x_i'\beta})$, the exposure $e_i$ as an offset.
+\item Severity: capped claim amounts $\sim \text{Gamma}$, mean $e^{x_i'\gamma}$, one row per claim.
+\item Pure premium: frequency $\times$ severity $\times (1+\lambda)$.
+\item In one model: the capped loss per year, Tweedie with power $p$ and weight $e_i$. The
+  power maximises the profile likelihood (Dunn--Smyth series density): $p = \TweediePower{}$.
+\end{itemize}
+Factors are chosen by backward elimination at 5\%: likelihood-ratio tests for the Poisson
+model, $F$ tests for the Gamma model, whose dispersion is estimated. The frequency model keeps
+every factor (\FreqParams{} parameters); the severity model keeps only \SevTerms{}
+(\SevParams{} parameters). The GLMs are fitted by iteratively reweighted least squares on the
+normal equations, checked against statsmodels to $10^{-4}$ in the tests and fifty times faster.
+
+\textbf{Gradient boosting.} LightGBM with the same losses (Poisson on the claim rate weighted
+by exposure, which has the gradient of the offset model; Gamma; Tweedie with the same power),
+on the same eight inputs, unbanded. Bonus-malus is constrained to raise the prediction: a
+worse record never earns a cheaper premium. The size of the trees (7, 15 or 31 leaves) and
+the minimum exposure per leaf are chosen on the validation deviance, and the number of trees
+by early stopping: \TreesFrequency{} trees of \LeavesFrequency{} leaves for frequency,
+\TreesSeverity{} for severity, \TreesTweedie{} for Tweedie.
+
+\textbf{Yardsticks.} The deviance of each model's own loss on the test policies; the
+\emph{Gini} of the Lorenz curve (policies sorted by predicted premium, cumulative exposure
+against cumulative capped claim cost), the standard measure of how well a tariff separates
+good from bad risks, with 95\% intervals from 1{,}000 bootstrap resamples of the test groups;
+lift charts by decile; and the \emph{double-lift chart}, which sorts policies by the ratio of
+the two models' premiums and asks, where they disagree most, which one the claims prove right.
+
+\input{results.tex}
+
+%=====================================================================
+\section{Limits}
+%=====================================================================
+\begin{itemize}\itemsep1pt
+\item \textbf{One year of claims.} Each policy is seen once; the split is random by
+policyholder, not over time, so drift between years is not measured.
+\item \textbf{Bonus-malus is both a rating factor and a law.} In France the bonus-malus
+coefficient (CRM) is set by the Code des assurances and multiplies the premium. It enters
+these models as a rating factor, as in the published studies of the data; a filed tariff
+would apply it as the law prescribes on top of a reference premium.
+\item \textbf{The legacy tariff is a stand-in.} The data carry no premiums. The ``current''
+tariff of the impact study is a plausible simple one, fitted on the same data, not a real
+insurer's.
+\item \textbf{The large-claim loading is flat.} With \ClaimsAboveThreshold{} claims above
+the cap, whether large claims depend on the risk factors cannot be tested; the excess is
+spread in proportion to the capped cost.
+\item \textbf{Pure premium only.} Expenses, commissions, reinsurance, the cost of capital and
+the market (price elasticity, retention) are left out.
+\end{itemize}
+
+\textbf{References.}
+Noll, Salzmann, W\"uthrich (2018), \emph{Case study: French motor third-party liability
+claims}, SSRN 3164764.
+W\"uthrich, Merz (2023), \emph{Statistical Foundations of Actuarial Learning and its
+Applications}, Springer.
+Dunn, Smyth (2005), \emph{Series evaluation of Tweedie exponential dispersion model
+densities}, Statistics and Computing.
+Lundberg et al.\ (2020), \emph{From local explanations to global understanding with
+explainable AI for trees}, Nature Machine Intelligence.
+Goldburd, Khare, Tevet, Guller (2020), \emph{Generalized Linear Models for Insurance Rating},
+CAS Monograph 5.
+
+\end{document}

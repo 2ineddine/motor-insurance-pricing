@@ -1,0 +1,281 @@
+%=====================================================================
+\section{Results}
+%=====================================================================
+All results are on the \TestPolicies{} test policies (\TestExposure{} years, \TestClaimsN{}
+claims), never used to fit or choose a model.
+
+\subsection{Frequency: the gradient boosting ranks risks better}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+Model & Poisson deviance & Deviance explained & Gini [95\% interval] \\
+\midrule
+Flat frequency & \FreqDevFlat{} & -- & -- \\
+GLM & \FreqDevGLM{} & \FreqDevGainGLM{} & \FreqGiniGLM{} [\FreqGiniLowGLM{}, \FreqGiniHighGLM{}] \\
+GLM+ (driver age $\times$ bonus-malus) & \FreqDevGLMp{} & \FreqDevGainGLMp{} & \FreqGiniGLMp{} [\FreqGiniLowGLMp{}, \FreqGiniHighGLMp{}] \\
+GBM & \textbf{\FreqDevGBM{}} & \textbf{\FreqDevGainGBM{}} & \textbf{\FreqGiniGBM{}} [\FreqGiniLowGBM{}, \FreqGiniHighGBM{}] \\
+\bottomrule
+\end{tabular}
+\caption{Claim frequency on the test policies. Deviance: mean Poisson deviance per year of
+exposure. Gini: on claim counts, by predicted frequency.}
+\label{tab:freq}
+\end{table}
+
+The GBM ranks drivers better: \FreqGiniDiff{} Gini points over the GLM, with a paired
+bootstrap interval of [\FreqGiniDiffLow{}, \FreqGiniDiffHigh{}]. The double-lift chart
+(Figure~\ref{fig:dl}, right) shows where: in the deciles where the two models disagree most,
+the GBM's frequency follows the claims (mean gap \DlfErrGBM{}) and the GLM's does not
+(\DlfErrGLM{}). Both predict the number of test claims within 2\%.
+
+Most of the GBM's edge is structure the GLM cannot draw: its partial dependence follows the
+GLM's relativities closely, factor by factor (Figure~\ref{fig:rel}). What the GLM lacks is
+interactions. Friedman's $H$ statistic on the GBM puts \TopInteraction{} first: its
+non-additive part typically moves the frequency by \InteractionStrength{}. Added to the GLM
+as one relativity per cell of age band and bonus-malus group (GLM+, 10 parameters), it passes
+a likelihood-ratio test easily ($\chi^2 = \InteractionLR{}$ on \InteractionDf{} degrees of
+freedom) and gains \FreqGiniDiffInt{} Gini points [\FreqGiniDiffIntLow{},
+\FreqGiniDiffIntHigh{}]: \GapClosed{} of the GBM's lead, with a model that is still a table
+of relativities.
+
+\subsection{Severity: almost nothing to learn}
+
+On capped claims, neither model beats a flat average cost on the test claims (Gamma deviance
+\SevDevFlat{} for the flat cost, \SevDevGLM{} for the GLM, \SevDevGBM{} for the GBM).
+Backward elimination keeps only \SevTerms{} in the severity GLM; the clearest effect is the
+youngest drivers', whose claims cost 1.6 times the reference's. A cost driven by flat-rate
+settlements and by a Pareto tail leaves little for risk factors to explain. This is the
+pattern reported in the studies of these data, and it is why the pure premium is ranked
+mostly by frequency.
+
+The test claims cost more than the training claims: \TestSevActual{}~EUR on average after
+capping, against \TestSevPred{}~EUR predicted. The test split holds 57 claims above
+20{,}000~EUR where the training rate predicts about 38, on 57 different policyholders: a
+chance draw of the tail, not a pattern. It makes every model's capped premium cover about 91\% of
+the capped test cost. It does not touch the Gini, which measures ranking only.
+
+\subsection{Pure premium: the GLM+ ties the GBM}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+Model & Gini [95\% interval] & Gain over GLM, Gini points [95\%] & Capped cost covered \\
+\midrule
+GLM frequency $\times$ severity & \GiniGlmFs{} [\GiniLowGlmFs{}, \GiniHighGlmFs{}] & reference & \BalanceGlmFs{} \\
+GLM+ frequency $\times$ severity & \textbf{\GiniGlmIntFs{}} [\GiniLowGlmIntFs{}, \GiniHighGlmIntFs{}] & \GiniDiffGlmIntFs{} [\GiniDiffLowGlmIntFs{}, \GiniDiffHighGlmIntFs{}] & \BalanceGlmIntFs{} \\
+GLM Tweedie & \GiniGlmTw{} [\GiniLowGlmTw{}, \GiniHighGlmTw{}] & \GiniDiffGlmTw{} [\GiniDiffLowGlmTw{}, \GiniDiffHighGlmTw{}] & \BalanceGlmTw{} \\
+GBM frequency $\times$ severity & \textbf{\GiniGbmFs{}} [\GiniLowGbmFs{}, \GiniHighGbmFs{}] & \GiniDiffGbmFs{} [\GiniDiffLowGbmFs{}, \GiniDiffHighGbmFs{}] & \BalanceGbmFs{} \\
+GBM Tweedie & \GiniGbmTw{} [\GiniLowGbmTw{}, \GiniHighGbmTw{}] & \GiniDiffGbmTw{} [\GiniDiffLowGbmTw{}, \GiniDiffHighGbmTw{}] & \BalanceGbmTw{} \\
+\bottomrule
+\end{tabular}
+\caption{Pure premium on the test policies. Gini on capped claim cost. Gains are paired
+bootstrap differences (same resamples of policyholder groups). Last column: predicted capped
+cost over actual capped cost.}
+\label{tab:pp}
+\end{table}
+
+Costs are far noisier than counts, so every interval widens (Table~\ref{tab:pp},
+Figure~\ref{fig:gini}). The GBM's frequency lead survives as \GiniDiffGbmFs{} Gini points, but its
+interval now includes zero; the GLM+ gains the same and its interval does not. On the
+double-lift chart of costs (Figure~\ref{fig:dl}, left), the GBM is still closer to the
+actual claims where the two models disagree (mean gap \DlErrGBM{} against \DlErrGLM{}), but
+the deciles are noisy.
+
+Modelling frequency and severity apart beats one Tweedie model, for the GLM (\GiniDiffGlmTw{}
+points, interval below zero) and for the GBM (\GiniGbmTw{} against \GiniGbmFs{}). The Tweedie model lets each factor move
+frequency and severity by the same proportion; the data say they move very differently
+(bonus-malus drives frequency and not severity).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{gini.pdf}
+\caption{Gini of each pure premium model, and its paired gain over the GLM.}
+\label{fig:gini}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{double_lift.pdf}
+\caption{Double lift, GBM against GLM. Test policies are sorted by the ratio of the GBM's
+prediction to the GLM's (from \DlRatioLow{} in the first decile to \DlRatioHigh{} in the
+last) and cut into ten groups of equal exposure. Each line is the group's loss relative to the
+portfolio's, both models rebalanced to the actual total. The better model tracks the black
+line.}
+\label{fig:dl}
+\end{figure}
+
+\subsection{What drives the price}
+
+\textbf{Bonus-malus first, by far} (Figure~\ref{fig:imp}): a policyholder at 100, the
+starting level, claims 4.7 times as often as one at 50, the best. Then driver age, density,
+vehicle age and fuel. Measured the same way (mean absolute contribution to log frequency,
+the GLM's centred terms against the GBM's TreeSHAP values), the two models rank the factors
+alike.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\textwidth]{importance.pdf}
+\caption{Importance of each input: mean absolute contribution to the log of the claim
+frequency. For an additive model these are its SHAP values, so the two bars are comparable.}
+\label{fig:imp}
+\end{figure}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lrcc}
+\toprule
+Band & Exposure & Frequency relativity [95\%] & Severity relativity [95\%] \\
+\midrule
+\inputtable{generated/table_relativities.tex}
+\bottomrule
+\end{tabular}
+\caption{GLM relativities of the main rating factors: the multiplier of a band against the
+reference band (1). Bonus-malus, vehicle power and vehicle age were dropped from the
+severity model (--).}
+\label{tab:rel}
+\end{table}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{relativities.pdf}
+\caption{Frequency relativities: the GLM's bands (blue, with 95\% intervals) against the
+GBM's partial dependence (orange), both relative to the GLM's reference band.}
+\label{fig:rel}
+\vspace{1em}
+\includegraphics[width=0.95\textwidth]{relativities_categorical.pdf}
+\caption{Regions and vehicle brands: GLM relativities with 95\% intervals, and the GBM's
+partial dependence.}
+\label{fig:cat}
+\end{figure}
+
+Reading Figure~\ref{fig:rel} and Table~\ref{tab:rel}:
+\begin{itemize}\itemsep1pt
+\item \textbf{Driver age.} The youngest drivers (18--20) claim most often. The frequency then
+\emph{falls} below the 41--50 reference until 40, and rises again around 45--55, a bump
+usually read as children driving their parents' car. The GBM gives 18-year-olds a lower
+relativity than the GLM because it can share their risk with their high bonus-malus; the
+interaction table below shows how.
+\item \textbf{Bonus-malus.} Steep and monotone (by constraint in the GBM, by the data in the
+GLM): \(\times\)2 at 55--59, \(\times\)4.7 at 100, \(\times\)9.5 above 125.
+\item \textbf{Vehicle age.} About 1.15 for the first ten years, then down to 0.8 after 16
+years: old cars are driven less.
+\item \textbf{Vehicle power and density.} Gentle slopes: up to $+20$--$30\%$ for the most
+powerful cars and the densest towns. The GBM's density curve flattens above 5{,}000
+inhabitants per km$^2$, where the GLM's straight line in log density keeps rising.
+\item \textbf{Region and brand} (Figure~\ref{fig:cat}). Regions spread from 0.8 to 1.4,
+with wide intervals for the small ones, which the GBM shrinks towards 1. Brand B12 is the one
+real disagreement (GLM 0.78, GBM 0.88): its cars are mostly new, and the GLM, with no
+brand $\times$ vehicle age term, puts part of the new-car effect on the brand.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\begin{minipage}{0.52\textwidth}
+\includegraphics[width=\textwidth]{interaction.pdf}
+\end{minipage}\hfill
+\begin{minipage}{0.45\textwidth}
+\small
+\begin{tabular}{lcc}
+\toprule
+Age & BM 51--99 & BM 100+ \\
+\midrule
+\inputtable{generated/table_interaction.tex}
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Left: the GBM's age curve computed separately for three bonus-malus groups, each
+over the ages it holds. Right: the GLM+ interaction relativities, on top of the main effects
+(1 at bonus-malus 50 and at ages 41--50).}
+\label{fig:inter}
+\end{figure}
+
+The interaction has a mechanical cause. A new driver starts at bonus-malus 100 and earns
+5\% a claim-free year, so a young driver's bonus-malus says how long they have driven
+without a claim, while an older driver's above 50 says they claimed recently. A driver of
+18--25 already below 100 is a good young driver (relativity 0.37); a driver over 60 who has
+lost the bonus claims more than the main effects say (1.5).
+
+\subsection{What the new tariff would do to customers}
+
+The impact study compares the GLM+ tariff with a simple legacy one (a base rate by area and
+vehicle power group, times the bonus-malus coefficient), both set to collect the same total
+premium, an average of \MeanPremium{}~EUR a year. Every change is a transfer between
+customers.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.7\textwidth]{tariff_change.pdf}
+\caption{Premium change of every policy, weighted by exposure.}
+\label{fig:change}
+\end{figure}
+
+\begin{itemize}\itemsep1pt
+\item \textbf{Most customers pay less, a few pay much more.} The median change is
+\RatioPFifty{} (Figure~\ref{fig:change}); \ShareUp{} of the exposure pays more, and
+\ShareUpTwenty{} more than 20\% more, while \ShareDownTwenty{} gets more than 20\% off. One
+customer in twenty sees a rise above \RatioPNinetyFive{}.
+\item \textbf{Who pays} (Table~\ref{tab:seg}, Figure~\ref{fig:seg}). The youngest drivers
+(18--20) go from \PremiumLegacyYoung{} to \PremiumYoung{}~EUR (\ChangeYoung{}): under the
+legacy tariff their claims cost \LrLegacyYoung{} of their premium; under the new one,
+\LrNewYoung{}. Drivers at bonus-malus 100 rise by \ChangeMalus{} (loss ratio \LrLegacyMalus{}
+$\to$ \LrNewMalus{}). The legacy tariff's bonus-malus coefficient is linear, while claims
+rise much faster than linearly with bonus-malus.
+\item \textbf{Who gains.} Drivers at bonus-malus 50, \(63\%\) of the portfolio, get
+\ChangeBmBest{} (\PremiumLegacyBmBest{} $\to$ \PremiumBmBest{}~EUR): at a loss ratio of
+\LrLegacyBmBest{}, they were paying for the others. Under the new tariff their loss ratio
+is \LrNewBmBest{}.
+\item \textbf{Cross-subsidies shrink.} Averaged over the segments of
+Table~\ref{tab:seg}, the gap between a segment's loss ratio and the portfolio's falls from
+\LrGapLegacy{} to \LrGapNew{} points. The legacy tariff is exposed to adverse selection: a
+competitor pricing young drivers and bad bonus-malus correctly leaves it the risks it
+underprices.
+\item \textbf{Transition.} Capping every change at $\pm$\MaxChange{} in the first year
+touches \TransitionCapped{} of the exposure and costs \TransitionRevenue{} of the premium,
+because the capped increases are larger than the capped decreases. The rest of the move would
+come in later years, or the cap would be asymmetric.
+\item \textbf{A move to the GBM} instead would shift premiums again: only \GbmWithinTen{} of
+the exposure stays within 10\% of the GLM+ premium (from \GbmVsGlmPFive{} to
+\GbmVsGlmPNinetyFive{} between the 5th and 95th percentiles), for a ranking gain the test
+cannot tell apart from zero.
+\end{itemize}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lrrrrrr}
+\toprule
+& & \multicolumn{2}{c}{Mean premium (EUR)} & & \multicolumn{2}{c}{Loss ratio (test)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){6-7}
+Segment & Exposure & Legacy & New & Change & Legacy & New \\
+\midrule
+\inputtable{generated/table_segments.tex}
+\bottomrule
+\end{tabular}
+\caption{Premiums and loss ratios by segment. Loss ratio: capped test claims times
+$1+\lambda$, over the premium. Both tariffs run at about 110\% on the test policies
+(\LrLegacy{} and \LrNew{}), the unlucky draw of large claims described above; what matters is
+how far each segment strays from that level.}
+\label{tab:seg}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{tariff_segments.pdf}
+\caption{Top: average premium change by segment. Bottom: loss ratio of each segment on the
+test policies, legacy tariff (grey) and new tariff (blue).}
+\label{fig:seg}
+\end{figure}
+
+\subsection{Recommendation}
+
+\begin{enumerate}\itemsep1pt
+\item \textbf{File the GLM+.} It ranks risks as well as the GBM on the pure premium, every
+price comes from a table of relativities with confidence intervals, and it can be explained
+factor by factor to a regulator, an underwriter or a customer.
+\item \textbf{Keep the GBM as the challenger.} Its 2.3-point lead on frequency is real, and
+it points at what the GLM misses. The driver age $\times$ bonus-malus interaction it showed
+closed a fifth of the gap; bonus-malus $\times$ region and brand $\times$ vehicle age come next.
+\item \textbf{Phase the change in} with a cap on yearly increases. Prepare the message for
+the youngest drivers and for policyholders with a malus, who carry most of the increase.
+\end{enumerate}
